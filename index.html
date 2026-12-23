@@ -143,13 +143,46 @@ summary:focus-visible{outline:3px solid var(--red);outline-offset:2px}
 </style>
 <form id="login" class="wrap" method="post">
   <h2>登入辦公室</h2>
-  <p>貼上只能讀 ai-memory 的 GitHub 金鑰。金鑰只存在這台裝置的瀏覽器裡。</p>
+  <p>貼上只給 ai-memory 用的 GitHub 金鑰。金鑰只存在這台裝置的瀏覽器裡。</p>
   <label for="token">GitHub 金鑰</label>
   <input id="token" type="password" autocomplete="current-password" required>
   <button>進辦公室</button>
   <p id="login-error" role="alert"></p>
 </form>
+<style>
+#assign{border:0;max-width:640px}
+#assign fieldset{border:0;margin:0 0 16px;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+#assign legend,#assign .label{font-weight:700;margin-bottom:6px;padding:0;display:block}
+#assign fieldset label{display:flex;align-items:center;gap:8px;min-height:48px;padding-inline:14px;border:1px solid var(--soft);border-radius:12px;cursor:pointer}
+#assign fieldset label:has(:checked){border-color:var(--red);box-shadow:inset 0 0 0 1px var(--red)}
+#assign input{accent-color:var(--red);width:20px;height:20px;margin:0}
+#assign textarea{width:100%;min-height:120px;padding:12px 14px;margin-bottom:16px;font:inherit;color:inherit;background:var(--paper);border:1px solid var(--soft);border-radius:12px;resize:vertical}
+#assign button{min-height:48px;padding-inline:22px;border-radius:12px;font:inherit;cursor:pointer;border:0;background:var(--table);color:#fff3e4}
+#assign button:disabled{opacity:.6}
+#assign-result{margin-top:16px}
+#assign-copy{margin-top:8px}
+</style>
 <main class="wrap" hidden>
+  <form id="assign" method="post" aria-labelledby="assign-title">
+    <h2 id="assign-title">交辦</h2>
+    <fieldset>
+      <legend>給誰</legend>
+      <label><input type="radio" name="who" value="Claude" checked>Claude</label>
+      <label><input type="radio" name="who" value="Antigravity">Antigravity</label>
+      <label><input type="radio" name="who" value="Muse">Muse 發文（Claude 先寫草稿）</label>
+    </fieldset>
+    <label class="label" for="assign-what">要做什麼（必填）</label>
+    <textarea id="assign-what" name="what" required maxlength="500" aria-describedby="assign-hint"></textarea>
+    <fieldset>
+      <legend>可以改正式的東西嗎</legend>
+      <label><input type="radio" name="permission" value="只查原因寫報告" checked>先不要改，只查或寫草稿</label>
+      <label><input type="radio" name="permission" value="可以直接修">可以直接改</label>
+    </fieldset>
+    <p class="info" id="assign-hint">不要寫密碼、金鑰、個資或公務原始資料。</p>
+    <button type="submit">交辦出去</button>
+    <p id="assign-result" role="status"></p>
+    <button id="assign-copy" type="button" hidden>複製叫人的話</button>
+  </form>
   <section id="waiting"><h2 class="hot">等你拍板</h2><ul></ul></section>
   <div class="pair">
     <section id="doing"><h2>進行中</h2><ul></ul></section>
@@ -173,6 +206,7 @@ dialog h3{margin:16px 0 4px;font-size:17px}
 dialog button{min-height:44px;padding-inline:18px;border:1px solid var(--line);border-radius:12px;background:none;color:inherit;font:inherit}
 </style>
 <nav class="tabs" hidden aria-label="快速前往">
+  <a href="#assign"><b>＋</b>交辦</a>
   <a href="#waiting"><b id="tab-waiting">0</b>等你拍板</a>
   <a href="#doing"><b id="tab-doing">0</b>進行中</a>
   <a href="#board"><b id="tab-board">0</b>待回留言</a>

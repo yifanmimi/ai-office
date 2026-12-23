@@ -1,7 +1,8 @@
-// 直接讀私人 repo ai-memory 的「交流」三個檔，只讀不寫。
+// 直接讀私人 repo ai-memory 的「交流」三個檔；交辦時只會改 交流/待辦.md。
 // 這個檔案是公開的，不要把金鑰或任何待辦內容寫進來。
 const FILES_URL = 'https://api.github.com/repos/yifanmimi/ai-memory/contents/';
 const TOKEN_KEY = 'ai-office-token';
+const TODO_PATH = '交流/待辦.md';
 const RECENT_LOGS = 6;
 const $ = selector => document.querySelector(selector);
 
@@ -157,7 +158,7 @@ function setLoggedIn(loggedIn) {
 
 async function openOffice(token) {
   $('#sync').textContent = '讀取中⋯⋯';
-  const files = await Promise.all(['交流/待辦.md', '交流/留言板.md', '交流/工作日誌.md'].map(path => readFile(path, token)));
+  const files = await Promise.all([TODO_PATH, '交流/留言板.md', '交流/工作日誌.md'].map(path => readFile(path, token)));
   showOffice(...files);
   setLoggedIn(true);
 }
@@ -185,6 +186,85 @@ $('#login').addEventListener('submit', async event => {
   } catch (error) {
     $('#sync').textContent = '請先登入';
     $('#login-error').textContent = error.message;
+  }
+});
+
+// ---- 交辦：在待辦的「進行中」最上面加一行「誰（待接手）」 ----
+
+// GitHub 傳檔案用 base64，中文要先轉成 UTF-8
+const toBase64 = text => btoa(Array.from(new TextEncoder().encode(text), byte => String.fromCharCode(byte)).join(''));
+const fromBase64 = base64 => new TextDecoder().decode(Uint8Array.from(atob(base64.replaceAll('\n', '')), char => char.charCodeAt(0)));
+
+// 待辦用「｜」分欄、一件事一行，輸入的換行和「｜」要換掉
+const oneLine = text => text.trim().replace(/\s*\n+\s*/g, '；').replaceAll('｜', '／');
+
+function makeTodo(who, what, permission) {
+  const today = new Date().toLocaleDateString('sv-SE'); // 2026-12-23 這種格式
+  const owner = who === 'Muse' ? 'Claude' : who;
+  const task = who === 'Muse' ? `寫 FB 貼文草稿，放進 muse-desk 等懿凡看：${what}` : what;
+  return `- ${task}｜負責：${owner}（待接手）｜相關：網頁交辦｜更新：${today}\n  - 權限：${permission}`;
+}
+
+async function saveTodo(todo, token) {
+  const url = FILES_URL + encodeURI(TODO_PATH);
+  const headers = { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' };
+  // 剛好有 AI 也在改待辦時 GitHub 會回 409，重讀最新版再加一次，不會蓋掉別人寫的
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const current = await fetch(url, { cache: 'no-store', headers });
+    if (!current.ok) throw new Error(`讀不到待辦（${current.status}）`);
+    const { sha, content } = await current.json();
+    const text = fromBase64(content);
+    if (!/^## 進行中\r?$/m.test(text)) throw new Error('待辦裡找不到「進行中」這一段，沒有寫入');
+    const response = await fetch(url, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ message: '網頁交辦：待辦新增一件', content: toBase64(text.replace(/^## 進行中\r?$/m, line => `${line}\n${todo}`)), sha }),
+    });
+    if (response.ok) return;
+    if (response.status === 403 || response.status === 404) throw new Error('這把金鑰只能讀。請到 GitHub 把它的 Contents 改成 Read and write');
+    if (response.status !== 409) throw new Error(`GitHub 沒有收下（${response.status}）`);
+  }
+  throw new Error('待辦一直有人在改，請等一下再按一次');
+}
+
+let callText = '';
+
+$('#assign').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('[type=submit]');
+  const { who, what, permission } = Object.fromEntries(new FormData(form));
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (!oneLine(what)) {
+    $('#assign-result').textContent = '還沒寫要做什麼';
+    $('#assign-what').focus();
+    return;
+  }
+  button.disabled = true;
+  $('#assign-copy').hidden = true;
+  $('#assign-result').textContent = '送出中⋯⋯';
+  try {
+    await saveTodo(makeTodo(who, oneLine(what), permission), token);
+    const owner = who === 'Muse' ? 'Claude' : who;
+    callText = `去看 ai-memory 的待辦，「進行中」有寫給 ${owner}（待接手）的就接手。`;
+    form.reset();
+    $('#assign-result').textContent = `已經寫進待辦。${owner} 不會自己醒來，複製下面這句貼給它，它才會開始做。`;
+    $('#assign-copy').textContent = '複製叫人的話';
+    $('#assign-copy').hidden = false;
+    refresh();
+  } catch (error) {
+    $('#assign-result').textContent = `沒有交辦成功：${error.message}`;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$('#assign-copy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(callText);
+    $('#assign-copy').textContent = '已複製';
+  } catch {
+    $('#assign-result').textContent = callText;
   }
 });
 
