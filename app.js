@@ -79,6 +79,28 @@ const drawTodo = (li, todo) => {
   addText(li, 'info', todo.info);
   addText(li, 'handoff', todo.handoff);
 };
+// 進行中的事多一顆按鈕：複製一段話，貼給負責的 AI 就能催它做完
+const drawDoing = (li, todo) => {
+  drawTodo(li, todo);
+  const name = todo.owner.replace(/（.*）/, '');
+  const title = todo.what.split('：')[0];
+  const text = `去看 ai-memory 的待辦，把你手上「${title}」這件做完。先用三句話跟我說做到哪裡、卡在哪裡、還差什麼。要改正式的東西之前先問我。做完更新待辦和工作日誌，做不完就寫清楚卡在哪裡。`;
+  const button = li.appendChild(document.createElement('button'));
+  button.type = 'button';
+  button.className = 'nudge';
+  button.textContent = `叫 ${name} 做完`;
+  const result = li.appendChild(document.createElement('p'));
+  result.className = 'info';
+  result.role = 'status';
+  button.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      result.textContent = `已複製，打開 ${name} 貼上就會開始做。`;
+    } catch {
+      result.textContent = `請自己複製這段貼給 ${name}：${text}`;
+    }
+  });
+};
 const drawLog = (li, log) => {
   addText(li, 'info', `${log.time}　${log.who}`);
   addText(li, 'what', log.what);
@@ -140,7 +162,7 @@ function showOffice(todoText, boardText, logText) {
   $('#tab-log').textContent = logs.length;
 
   fillList('#waiting ul', waiting, drawTodo, '目前沒有');
-  fillList('#doing ul', doing, drawTodo, '目前沒有');
+  fillList('#doing ul', doing, drawDoing, '目前沒有');
   fillList('#open ul', open, drawTodo, '目前沒有');
   fillList('#board > ul', pending, drawMessage, '目前沒有，都處理完了');
   fillList('#board details ul', messages.filter(message => message.finished), drawMessage, '目前沒有');
@@ -168,7 +190,7 @@ for (const button of document.querySelectorAll('[data-member]')) {
   button.addEventListener('click', () => {
     const name = button.dataset.member;
     $('#member-name').textContent = name;
-    fillList('#member-doing', doing.filter(todo => todo.owner.startsWith(name)), drawTodo, '目前沒有');
+    fillList('#member-doing', doing.filter(todo => todo.owner.startsWith(name)), drawDoing, '目前沒有');
     fillList('#member-logs', logs.filter(log => log.who.startsWith(name)), drawLog, '還沒有紀錄');
     $('#member').showModal();
     $('#member').scrollTop = 0;
