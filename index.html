@@ -46,6 +46,14 @@ ul{list-style:none}
     <path d="M40 80q20 12 40 0l-2 9q-18 8-36 0z" fill="var(--collar)"/>
     <circle cx="60" cy="92" r="5" fill="#ffd34d"/>
   </symbol>
+  <!-- 正在做的時候才出現的筆電，兩隻手會打字 -->
+  <symbol id="laptop" viewBox="0 0 120 112">
+    <ellipse class="paw" cx="40" cy="84" rx="9" ry="7" fill="#fff6ea"/>
+    <ellipse class="paw right" cx="80" cy="84" rx="9" ry="7" fill="#fff6ea"/>
+    <path d="M24 88h72a4 4 0 0 1 4 4l3 20H17l3-20a4 4 0 0 1 4-4z" fill="#dfe5ea"/>
+    <path d="M60 88h36a4 4 0 0 1 4 4l3 20H60z" fill="#c5ced6"/>
+    <circle cx="60" cy="101" r="4" fill="#fff"/>
+  </symbol>
 </svg>
 
 <style>
@@ -61,6 +69,20 @@ h1{font-size:clamp(30px,5vw,44px)}
 .claude{grid-area:claude;--fur:#e98f5a;--shade:#cf7441;--collar:#2f6f9f}
 .anti{grid-area:anti;--fur:#8d9bb0;--shade:#738197;--collar:#e6b325}
 .muse{grid-area:muse;margin-top:18px;--fur:#5b4a5e;--shade:#443748;--collar:#e889a4}
+.cat{position:relative}
+.laptop{display:none!important;position:absolute;inset:0}
+.working .laptop{display:block!important}
+@media (prefers-reduced-motion:no-preference){
+  .working .cat>svg:first-child{animation:nod 1.6s ease-in-out infinite}
+  .paw{animation:type .36s ease-in-out infinite alternate}
+  .paw.right{animation-delay:-.36s}
+  .room.resting *{animation-play-state:paused!important}
+}
+#rest{display:none;margin:16px auto 0;min-height:44px;padding-inline:18px;border:0;border-radius:12px;background:var(--paper);color:inherit;font:inherit;cursor:pointer}
+#rest:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+@media (prefers-reduced-motion:no-preference){.room:has(.working) #rest{display:block}}
+@keyframes nod{50%{transform:translateY(2px)}}
+@keyframes type{to{transform:translateY(-5px)}}
 .bubble{background:var(--paper);border-radius:14px;padding:10px 14px;font-size:15px;line-height:1.5;width:100%;position:relative}
 .boss .bubble{max-width:330px;margin-bottom:10px}
 .boss .bubble::after,.ai .bubble::before{content:"";position:absolute;left:calc(50% - 9px);border:9px solid transparent}
@@ -97,21 +119,22 @@ h1{font-size:clamp(30px,5vw,44px)}
       </section>
       <div class="desk"><div class="sign" id="sign"></div></div>
       <section class="seat ai claude" id="seat-claude">
-        <svg aria-hidden="true"><use href="#cat"/></svg>
+        <div class="cat"><svg aria-hidden="true"><use href="#cat"/></svg><svg class="laptop" aria-hidden="true"><use href="#laptop"/></svg></div>
         <div class="bubble"><p class="name">Claude</p><p class="state"></p><p class="said"></p><p class="more">看全部</p></div>
         <button class="open" type="button" data-member="Claude" aria-label="看 Claude 的工作"></button>
       </section>
       <section class="seat ai anti" id="seat-anti">
-        <svg aria-hidden="true"><use href="#cat"/></svg>
+        <div class="cat"><svg aria-hidden="true"><use href="#cat"/></svg><svg class="laptop" aria-hidden="true"><use href="#laptop"/></svg></div>
         <div class="bubble"><p class="name">Antigravity</p><p class="state"></p><p class="said"></p><p class="more">看全部</p></div>
         <button class="open" type="button" data-member="Antigravity" aria-label="看 Antigravity 的工作"></button>
       </section>
       <section class="seat ai muse" id="seat-muse">
-        <svg aria-hidden="true"><use href="#cat"/></svg>
+        <div class="cat"><svg aria-hidden="true"><use href="#cat"/></svg><svg class="laptop" aria-hidden="true"><use href="#laptop"/></svg></div>
         <div class="bubble"><p class="name">Muse</p><p class="state"></p><p class="said"></p><p class="more">看全部</p></div>
         <button class="open" type="button" data-member="Muse" aria-label="看 Muse 的工作"></button>
       </section>
     </div>
+    <button id="rest" type="button">讓小貓停一下</button>
   </div>
 </header>
 

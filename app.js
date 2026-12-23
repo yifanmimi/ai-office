@@ -144,11 +144,22 @@ const drawMessage = (li, message) => {
   addText(li, 'handoff', message.body);
 };
 
+// 今天有動靜才算「正在做」，小貓會打電腦；放著好幾天的只說還沒做完
 function seatMember(seat, name, doing, logs) {
-  const task = doing.find(todo => todo.owner.startsWith(name));
+  const mine = doing.filter(todo => todo.owner.startsWith(name));
+  const waiting = mine.find(todo => todo.owner.includes('待接手'));
+  const today = new Date().toLocaleDateString('sv-SE'); // 2026-12-23 這種格式
+  const working = mine.find(todo => todo !== waiting && todo.info.includes(`更新：${today}`));
+  const task = working ?? waiting ?? mine[0];
   const lastLog = logs.find(log => log.who.startsWith(name));
-  const waiting = task?.owner.includes('待接手');
-  $(`${seat} .state`).textContent = task ? (waiting ? '有事等他接手' : '正在做') : (lastLog ? `手上沒事，上次是 ${lastLog.time}` : '剛加入，還沒有紀錄');
+
+  let state = lastLog ? `手上沒事，上次是 ${lastLog.time}` : '剛加入，還沒有紀錄';
+  if (working) state = '正在做';
+  else if (waiting) state = '有事等他接手';
+  else if (task) state = `還沒做完，${task.info.match(/更新：([\d-]+)/)?.[1] ?? '之前'} 後沒更新`;
+
+  $(seat).classList.toggle('working', Boolean(working));
+  $(`${seat} .state`).textContent = state;
   $(`${seat} .said`).textContent = task?.what ?? lastLog?.what ?? '';
 }
 
@@ -212,7 +223,7 @@ function setLoggedIn(loggedIn) {
 }
 
 async function openOffice(token) {
-  $('#sync').textContent = '讀取中⋯⋯';
+  if ($('main').hidden) $('#sync').textContent = '讀取中⋯⋯';
   const files = await Promise.all([TODO_PATH, '交流/留言板.md', '交流/工作日誌.md'].map(path => readFile(path, token)));
   showOffice(...files);
   setLoggedIn(true);
@@ -325,6 +336,12 @@ $('#assign-copy').addEventListener('click', async () => {
   }
 });
 
+// 小貓一直動會分心的話，可以先停住
+$('#rest').addEventListener('click', event => {
+  const resting = $('.room').classList.toggle('resting');
+  event.currentTarget.textContent = resting ? '讓小貓繼續動' : '讓小貓停一下';
+});
+
 $('#logout').addEventListener('click', () => {
   localStorage.removeItem(TOKEN_KEY);
   location.reload();
@@ -348,3 +365,7 @@ refresh();
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) refresh();
 });
+// 開著的時候每分鐘讀一次，才看得到誰開始做、誰做完了
+setInterval(() => {
+  if (!document.hidden) refresh();
+}, 60_000);
