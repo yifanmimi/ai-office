@@ -35,9 +35,10 @@ function parseTodos(lines) {
     if (line.startsWith('- ')) {
       const [what, ...fields] = line.slice(2).split('｜');
       const owner = fields.find(field => field.startsWith('負責：'))?.slice(3) ?? '';
-      todos.push({ what, owner, info: fields.join('　'), handoff: '' });
+      todos.push({ what, owner, info: fields.join('　'), handoff: '', raw: line });
     } else if (line.startsWith('  ') && line.trim() && todos.length) {
       todos.at(-1).handoff += line.trim() + '\n';
+      todos.at(-1).raw += '\n' + line;
     }
   }
   return todos;
@@ -98,6 +99,18 @@ const drawDoing = (li, todo) => {
     addText(li, 'info', `已經叫了，辦公室電腦開著的話，幾分鐘內 ${name} 會接手。`);
     return;
   }
+  if (todo.owner.includes('決定已寫')) {
+    const { button, result } = addButton(li, `複製叫 ${name} 動手的話`);
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(decidedText(todo));
+        result.textContent = `已複製，貼給 ${name} 它就會開始做。`;
+      } catch {
+        result.textContent = decidedText(todo);
+      }
+    });
+    return;
+  }
   const { button, result } = addButton(li, `叫 ${name} 查一下`);
   button.addEventListener('click', async () => {
     button.disabled = true;
@@ -116,21 +129,29 @@ const drawDoing = (li, todo) => {
   });
 };
 
-// 等你拍板的事：有附報告的話，可以直接在這裡看
+// 等你拍板的事：打開視窗看報告、寫決定
+let deciding = null;
+const decidedText = todo => `去看 ai-memory 的待辦「進行中」，「${todo.what.split('：')[0]}」這件我寫了決定，請照決定做完，做完更新待辦和工作日誌。`;
+
 const drawWaiting = (li, todo) => {
   drawTodo(li, todo);
   const path = todo.info.match(/交流\/報告\/[^\s｜]+\.md/)?.[0];
-  if (!path) return;
-  const { button, result } = addButton(li, '看報告');
+  const { button } = addButton(li, path ? '看報告、寫決定' : '寫決定');
   button.addEventListener('click', async () => {
-    result.textContent = '讀取中⋯⋯';
+    if (deciding?.raw !== todo.raw) $('#decide').reset();
+    deciding = todo;
+    $('#report-title').textContent = path ? '報告' : '寫決定';
+    $('#report-text').textContent = path ? '讀取中⋯⋯' : todo.what;
+    $('#decide').hidden = false;
+    $('#decide-result').textContent = '';
+    $('#decide-copy').hidden = true;
+    $('#report').showModal();
+    $('#report').scrollTop = 0;
+    if (!path) return;
     try {
       $('#report-text').textContent = await readFile(path, localStorage.getItem(TOKEN_KEY));
-      result.textContent = '';
-      $('#report').showModal();
-      $('#report').scrollTop = 0;
     } catch (error) {
-      result.textContent = `讀不到報告：${error.message}`;
+      $('#report-text').textContent = `讀不到報告：${error.message}`;
     }
   });
 };
@@ -149,13 +170,15 @@ function seatMember(seat, name, doing, logs) {
   const mine = doing.filter(todo => todo.owner.startsWith(name));
   const waiting = mine.find(todo => todo.owner.includes('待接手'));
   const today = new Date().toLocaleDateString('sv-SE'); // 2026-12-23 這種格式
-  const working = mine.find(todo => todo !== waiting && todo.info.includes(`更新：${today}`));
-  const task = working ?? waiting ?? mine[0];
+  const decided = mine.find(todo => todo.owner.includes('決定已寫'));
+  const working = mine.find(todo => !todo.owner.includes('（') && todo.info.includes(`更新：${today}`));
+  const task = working ?? waiting ?? decided ?? mine[0];
   const lastLog = logs.find(log => log.who.startsWith(name));
 
   let state = lastLog ? `手上沒事，上次是 ${lastLog.time}` : '剛加入，還沒有紀錄';
   if (working) state = '正在做';
   else if (waiting) state = '有事等他接手';
+  else if (decided) state = '有決定了，等你叫他動手';
   else if (task) state = `還沒做完，${task.info.match(/更新：([\d-]+)/)?.[1] ?? '之前'} 後沒更新`;
 
   $(seat).classList.toggle('working', Boolean(working));
@@ -324,6 +347,59 @@ $('#assign').addEventListener('submit', async event => {
     $('#assign-result').textContent = `沒有交辦成功：${error.message}`;
   } finally {
     button.disabled = false;
+  }
+});
+
+// 寫決定：把那件事從「等懿凡」搬到「進行中」，決定寫在底下
+$('#decide').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('[type=submit]');
+  const { decision, next, who } = Object.fromEntries(new FormData(form));
+  const todo = deciding;
+  if (!oneLine(decision)) {
+    $('#decide-result').textContent = '還沒寫決定';
+    $('#decide-text').focus();
+    return;
+  }
+  button.disabled = true;
+  $('#decide-result').textContent = '送出中⋯⋯';
+  try {
+    await changeTodo(text => {
+      if (!text.includes(`${todo.raw}\n`)) throw new Error('待辦裡找不到這件事，可能剛被改過，請關掉重新整理');
+      const today = new Date().toLocaleDateString('sv-SE');
+      const moved = todo.raw
+        .replace(`｜負責：${todo.owner}`, () => `｜負責：${who}${next === '再查' ? '（待接手）' : '（決定已寫）'}`)
+        .replace(/｜更新：[\d-]+/, `｜更新：${today}`);
+      const permission = next === '再查' ? '只查原因寫報告' : '照決定去做';
+      return text
+        .replace(`${todo.raw}\n`, '')
+        .replace(/^## 進行中$/m, line => `${line}\n${moved}\n  - 懿凡的決定（${today}）：${oneLine(decision)}\n  - 權限：${permission}`);
+    }, '網頁：懿凡寫下決定');
+    form.hidden = true;
+    form.reset();
+    if (next === '再查') {
+      $('#decide-result').textContent = `收到。辦公室電腦開著的話，幾分鐘內 ${who} 會接著查。`;
+    } else {
+      callText = decidedText(todo);
+      $('#decide-result').textContent = `決定記下來了。真的要動手改，還要你把下面這句貼給 ${who}，它才會開始做。`;
+      $('#decide-copy').textContent = '複製叫人的話';
+      $('#decide-copy').hidden = false;
+    }
+    refresh();
+  } catch (error) {
+    $('#decide-result').textContent = `沒有送出：${error.message}`;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$('#decide-copy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(callText);
+    $('#decide-copy').textContent = '已複製';
+  } catch {
+    $('#decide-result').textContent = callText;
   }
 });
 

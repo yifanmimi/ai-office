@@ -174,23 +174,25 @@ summary:focus-visible{outline:3px solid var(--red);outline-offset:2px}
 </form>
 <style>
 #assign{border:0;max-width:640px}
-#assign fieldset{border:0;margin:0 0 16px;padding:0;display:flex;flex-wrap:wrap;gap:8px}
-#assign legend,#assign .label{font-weight:700;margin-bottom:6px;padding:0;display:block}
-#assign fieldset label{display:flex;align-items:center;gap:8px;min-height:48px;padding-inline:14px;border:1px solid var(--soft);border-radius:12px;cursor:pointer}
-#assign fieldset label:has(:checked){border-color:var(--red);box-shadow:inset 0 0 0 1px var(--red)}
-#assign input{accent-color:var(--red);width:20px;height:20px;margin:0}
-#assign textarea{width:100%;min-height:120px;padding:12px 14px;margin-bottom:16px;font:inherit;color:inherit;background:var(--paper);border:1px solid var(--soft);border-radius:12px;resize:vertical}
-#assign button{min-height:48px;padding-inline:22px;border-radius:12px;font:inherit;cursor:pointer;border:0;background:var(--table);color:#fff3e4}
-#assign button:disabled{opacity:.6}
+.fields fieldset{border:0;margin:0 0 16px;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.fields legend,.fields .label{font-weight:700;margin-bottom:6px;padding:0;display:block}
+.fields fieldset label{display:flex;align-items:center;gap:8px;min-height:48px;padding-inline:14px;border:1px solid var(--soft);border-radius:12px;cursor:pointer}
+.fields fieldset label:has(:checked){border-color:var(--red);box-shadow:inset 0 0 0 1px var(--red)}
+.fields input{accent-color:var(--red);width:20px;height:20px;margin:0}
+.fields textarea{width:100%;min-height:120px;padding:12px 14px;margin-bottom:16px;font:inherit;color:inherit;background:var(--paper);border:1px solid var(--soft);border-radius:12px;resize:vertical}
+.fields button{min-height:48px;padding-inline:22px;border-radius:12px;font:inherit;cursor:pointer;border:0;background:var(--table);color:#fff3e4}
+.fields button:disabled{opacity:.6}
 #assign-result{margin-top:16px}
 #report-text{white-space:pre-line}
+#decide{margin-top:24px;border-top:1px solid var(--line)}
+#decide-result:not(:empty){margin-top:16px}
 .nudge:disabled{opacity:.6}
 .nudge{min-height:48px;margin-top:10px;padding-inline:20px;border:0;border-radius:12px;font:inherit;cursor:pointer;background:var(--table);color:#fff3e4}
 .nudge:focus-visible{outline:3px solid var(--red);outline-offset:2px}
 #assign-copy{margin-top:8px}
 </style>
 <main class="wrap" hidden>
-  <form id="assign" method="post" aria-labelledby="assign-title">
+  <form id="assign" class="fields" method="post" aria-labelledby="assign-title">
     <h2 id="assign-title">交辦</h2>
     <fieldset>
       <legend>給誰</legend>
@@ -230,7 +232,7 @@ dialog::backdrop{background:rgb(0 0 0/.5)}
 .dialog-top{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;background:var(--paper);padding-block:12px}
 .dialog-top h2{margin:0}
 dialog h3{margin:16px 0 4px;font-size:17px}
-dialog button{min-height:44px;padding-inline:18px;border:1px solid var(--line);border-radius:12px;background:none;color:inherit;font:inherit}
+.dialog-top button{min-height:44px;padding-inline:18px;border:1px solid var(--line);border-radius:12px;background:none;color:inherit;font:inherit}
 </style>
 <nav class="tabs" hidden aria-label="快速前往">
   <a href="#assign"><b>＋</b>交辦</a>
@@ -243,6 +245,24 @@ dialog button{min-height:44px;padding-inline:18px;border:1px solid var(--line);b
 <dialog id="report" closedby="any" aria-labelledby="report-title">
   <form method="dialog" class="dialog-top"><h2 id="report-title">報告</h2><button>關閉</button></form>
   <p id="report-text"></p>
+  <form id="decide" class="fields" method="post" aria-labelledby="decide-title">
+    <h3 id="decide-title">我的決定</h3>
+    <label class="label" for="decide-text">寫下決定（必填）</label>
+    <textarea id="decide-text" name="decision" required maxlength="500"></textarea>
+    <fieldset>
+      <legend>接下來</legend>
+      <label><input type="radio" name="next" value="去做" checked>照這樣去做</label>
+      <label><input type="radio" name="next" value="再查">再去查，先不要改</label>
+    </fieldset>
+    <fieldset>
+      <legend>交給誰</legend>
+      <label><input type="radio" name="who" value="Claude" checked>Claude</label>
+      <label><input type="radio" name="who" value="Antigravity">Antigravity</label>
+    </fieldset>
+    <button type="submit">送出決定</button>
+  </form>
+  <p id="decide-result" role="status"></p>
+  <button id="decide-copy" class="nudge" type="button" hidden>複製叫人的話</button>
 </dialog>
 
 <dialog id="member" closedby="any" aria-labelledby="member-name">
