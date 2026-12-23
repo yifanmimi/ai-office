@@ -160,6 +160,8 @@ summary:focus-visible{outline:3px solid var(--red);outline-offset:2px}
 #assign button{min-height:48px;padding-inline:22px;border-radius:12px;font:inherit;cursor:pointer;border:0;background:var(--table);color:#fff3e4}
 #assign button:disabled{opacity:.6}
 #assign-result{margin-top:16px}
+#report-text{white-space:pre-line}
+.nudge:disabled{opacity:.6}
 .nudge{min-height:48px;margin-top:10px;padding-inline:20px;border:0;border-radius:12px;font:inherit;cursor:pointer;background:var(--table);color:#fff3e4}
 .nudge:focus-visible{outline:3px solid var(--red);outline-offset:2px}
 #assign-copy{margin-top:8px}
@@ -214,6 +216,11 @@ dialog button{min-height:44px;padding-inline:18px;border:1px solid var(--line);b
   <a href="#board"><b id="tab-board">0</b>待回留言</a>
   <a href="#log"><b id="tab-log">0</b>工作日誌</a>
 </nav>
+
+<dialog id="report" closedby="any" aria-labelledby="report-title">
+  <form method="dialog" class="dialog-top"><h2 id="report-title">報告</h2><button>關閉</button></form>
+  <p id="report-text"></p>
+</dialog>
 
 <dialog id="member" closedby="any" aria-labelledby="member-name">
   <form method="dialog" class="dialog-top"><h2 id="member-name"></h2><button>關閉</button></form>

@@ -79,25 +79,58 @@ const drawTodo = (li, todo) => {
   addText(li, 'info', todo.info);
   addText(li, 'handoff', todo.handoff);
 };
-// 進行中的事多一顆按鈕：複製一段話，貼給負責的 AI 就能催它做完
-const drawDoing = (li, todo) => {
-  drawTodo(li, todo);
-  const name = todo.owner.replace(/（.*）/, '');
-  const title = todo.what.split('：')[0];
-  const text = `去看 ai-memory 的待辦，把你手上「${title}」這件做完。先用三句話跟我說做到哪裡、卡在哪裡、還差什麼。要改正式的東西之前先問我。做完更新待辦和工作日誌，做不完就寫清楚卡在哪裡。`;
+function addButton(li, text) {
   const button = li.appendChild(document.createElement('button'));
   button.type = 'button';
   button.className = 'nudge';
-  button.textContent = `叫 ${name} 做完`;
+  button.textContent = text;
   const result = li.appendChild(document.createElement('p'));
   result.className = 'info';
   result.role = 'status';
+  return { button, result };
+}
+
+// 進行中的事：按了就在待辦標上「（待接手）」，辦公室電腦上的程式看到就會叫醒那位 AI
+const drawDoing = (li, todo) => {
+  drawTodo(li, todo);
+  const name = todo.owner.replace(/（.*）/, '');
+  if (todo.owner.includes('待接手')) {
+    addText(li, 'info', `已經叫了，辦公室電腦開著的話，幾分鐘內 ${name} 會接手。`);
+    return;
+  }
+  const { button, result } = addButton(li, `叫 ${name} 查一下`);
   button.addEventListener('click', async () => {
+    button.disabled = true;
+    result.textContent = '送出中⋯⋯';
     try {
-      await navigator.clipboard.writeText(text);
-      result.textContent = `已複製，打開 ${name} 貼上就會開始做。`;
-    } catch {
-      result.textContent = `請自己複製這段貼給 ${name}：${text}`;
+      await changeTodo(text => {
+        const oldLine = text.split('\n').find(line => line.startsWith(`- ${todo.what}｜`) && line.includes(`｜負責：${todo.owner}`));
+        if (!oldLine) throw new Error('待辦裡找不到這件事，可能剛被改過，請重新整理');
+        return text.replace(oldLine, () => oldLine.replace(`｜負責：${todo.owner}`, `｜負責：${name}（待接手）`));
+      }, '網頁：叫 AI 接手一件待辦');
+      result.textContent = `已經叫了，辦公室電腦開著的話，幾分鐘內 ${name} 會接手。查完會放進「等你拍板」。`;
+    } catch (error) {
+      result.textContent = `沒有叫成功：${error.message}`;
+      button.disabled = false;
+    }
+  });
+};
+
+// 等你拍板的事：有附報告的話，可以直接在這裡看
+const drawWaiting = (li, todo) => {
+  drawTodo(li, todo);
+  const path = todo.info.match(/交流\/報告\/[^\s｜]+\.md/)?.[0];
+  if (!path) return;
+  const { button, result } = addButton(li, '看報告');
+  button.addEventListener('click', async () => {
+    result.textContent = '讀取中⋯⋯';
+    try {
+      $('#report-text').textContent = await readFile(path, localStorage.getItem(TOKEN_KEY));
+      result.textContent = '';
+      $('#report').showModal();
+      $('#report').scrollTop = 0;
+    } catch (error) {
+      result.textContent = `讀不到報告：${error.message}`;
     }
   });
 };
@@ -121,7 +154,7 @@ function seatMember(seat, name, doing, logs) {
 
 // Safari 還不支援 closedby，自己補「點視窗外面就關閉」
 if (!('closedBy' in HTMLDialogElement.prototype)) {
-  $('#member').addEventListener('click', event => {
+  for (const dialog of document.querySelectorAll('dialog')) dialog.addEventListener('click', event => {
     if (event.target !== event.currentTarget) return;
     const box = event.currentTarget.getBoundingClientRect();
     const inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
@@ -161,7 +194,7 @@ function showOffice(todoText, boardText, logText) {
   $('#tab-board').textContent = pending.length;
   $('#tab-log').textContent = logs.length;
 
-  fillList('#waiting ul', waiting, drawTodo, '目前沒有');
+  fillList('#waiting ul', waiting, drawWaiting, '目前沒有');
   fillList('#doing ul', doing, drawDoing, '目前沒有');
   fillList('#open ul', open, drawTodo, '目前沒有');
   fillList('#board > ul', pending, drawMessage, '目前沒有，都處理完了');
@@ -227,7 +260,8 @@ function makeTodo(who, what, permission) {
   return `- ${task}｜負責：${owner}（待接手）｜相關：網頁交辦｜更新：${today}\n  - 權限：${permission}`;
 }
 
-async function saveTodo(todo, token) {
+async function changeTodo(change, message) {
+  const token = localStorage.getItem(TOKEN_KEY);
   const url = FILES_URL + encodeURI(TODO_PATH);
   const headers = { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' };
   // 剛好有 AI 也在改待辦時 GitHub 會回 409，重讀最新版再加一次，不會蓋掉別人寫的
@@ -236,11 +270,10 @@ async function saveTodo(todo, token) {
     if (!current.ok) throw new Error(`讀不到待辦（${current.status}）`);
     const { sha, content } = await current.json();
     const text = fromBase64(content);
-    if (!/^## 進行中\r?$/m.test(text)) throw new Error('待辦裡找不到「進行中」這一段，沒有寫入');
     const response = await fetch(url, {
       method: 'PUT',
       headers,
-      body: JSON.stringify({ message: '網頁交辦：待辦新增一件', content: toBase64(text.replace(/^## 進行中\r?$/m, line => `${line}\n${todo}`)), sha }),
+      body: JSON.stringify({ message, content: toBase64(change(text)), sha }),
     });
     if (response.ok) return;
     if (response.status === 403 || response.status === 404) throw new Error('這把金鑰只能讀。請到 GitHub 把它的 Contents 改成 Read and write');
@@ -256,7 +289,6 @@ $('#assign').addEventListener('submit', async event => {
   const form = event.currentTarget;
   const button = form.querySelector('[type=submit]');
   const { who, what, permission } = Object.fromEntries(new FormData(form));
-  const token = localStorage.getItem(TOKEN_KEY);
   if (!oneLine(what)) {
     $('#assign-result').textContent = '還沒寫要做什麼';
     $('#assign-what').focus();
@@ -266,11 +298,14 @@ $('#assign').addEventListener('submit', async event => {
   $('#assign-copy').hidden = true;
   $('#assign-result').textContent = '送出中⋯⋯';
   try {
-    await saveTodo(makeTodo(who, oneLine(what), permission), token);
+    await changeTodo(text => {
+      if (!/^## 進行中\r?$/m.test(text)) throw new Error('待辦裡找不到「進行中」這一段，沒有寫入');
+      return text.replace(/^## 進行中\r?$/m, line => `${line}\n${makeTodo(who, oneLine(what), permission)}`);
+    }, '網頁交辦：待辦新增一件');
     const owner = who === 'Muse' ? 'Claude' : who;
     callText = `去看 ai-memory 的待辦，「進行中」有寫給 ${owner}（待接手）的就接手。`;
     form.reset();
-    $('#assign-result').textContent = `已經寫進待辦。${owner} 不會自己醒來，複製下面這句貼給它，它才會開始做。`;
+    $('#assign-result').textContent = `已經寫進待辦。辦公室電腦開著的話，幾分鐘內 ${owner} 會接手，先查原因、寫報告。電腦沒開，就複製下面這句自己貼給它。`;
     $('#assign-copy').textContent = '複製叫人的話';
     $('#assign-copy').hidden = false;
     refresh();
