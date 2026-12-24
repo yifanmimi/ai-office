@@ -4,6 +4,11 @@ const FILES_URL = 'https://api.github.com/repos/yifanmimi/ai-memory/contents/';
 const TOKEN_KEY = 'ai-office-token';
 const TODO_PATH = '交流/待辦.md';
 const RECENT_LOGS = 6;
+
+// 阿吉以前叫 Antigravity：待辦、日誌和自動叫醒程式都還寫 Antigravity，所以比對兩個都算，畫面上顯示阿吉
+const OLD_NAMES = { '阿吉': ['Antigravity'] };
+const isMember = (text, name) => [name, ...(OLD_NAMES[name] ?? [])].some(n => text.startsWith(n));
+const shownName = name => (name === 'Antigravity' ? '阿吉' : name);
 const $ = selector => document.querySelector(selector);
 
 async function readFile(path, token) {
@@ -96,22 +101,22 @@ const drawDoing = (li, todo) => {
   drawTodo(li, todo);
   const name = todo.owner.replace(/（.*）/, '');
   if (todo.owner.includes('待接手')) {
-    addText(li, 'info', `已經叫了，辦公室電腦開著的話，幾分鐘內 ${name} 會接手。`);
+    addText(li, 'info', `已經叫了，辦公室電腦開著的話，幾分鐘內 ${shownName(name)} 會接手。`);
     return;
   }
   if (todo.owner.includes('決定已寫')) {
-    const { button, result } = addButton(li, `複製叫 ${name} 動手的話`);
+    const { button, result } = addButton(li, `複製叫 ${shownName(name)} 動手的話`);
     button.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(decidedText(todo));
-        result.textContent = `已複製，貼給 ${name} 它就會開始做。`;
+        result.textContent = `已複製，貼給 ${shownName(name)} 它就會開始做。`;
       } catch {
         result.textContent = decidedText(todo);
       }
     });
     return;
   }
-  const { button, result } = addButton(li, `叫 ${name} 查一下`);
+  const { button, result } = addButton(li, `叫 ${shownName(name)} 查一下`);
   button.addEventListener('click', async () => {
     button.disabled = true;
     result.textContent = '送出中⋯⋯';
@@ -121,7 +126,7 @@ const drawDoing = (li, todo) => {
         if (!oldLine) throw new Error('待辦裡找不到這件事，可能剛被改過，請重新整理');
         return text.replace(oldLine, () => oldLine.replace(`｜負責：${todo.owner}`, `｜負責：${name}（待接手）`));
       }, '網頁：叫 AI 接手一件待辦');
-      result.textContent = `已經叫了，辦公室電腦開著的話，幾分鐘內 ${name} 會接手。查完會放進「等你拍板」。`;
+      result.textContent = `已經叫了，辦公室電腦開著的話，幾分鐘內 ${shownName(name)} 會接手。查完會放進「等你拍板」。`;
     } catch (error) {
       result.textContent = `沒有叫成功：${error.message}`;
       button.disabled = false;
@@ -167,13 +172,13 @@ const drawMessage = (li, message) => {
 
 // 今天有動靜才算「正在做」，小貓會打電腦；放著好幾天的只說還沒做完
 function seatMember(seat, name, doing, logs) {
-  const mine = doing.filter(todo => todo.owner.startsWith(name));
+  const mine = doing.filter(todo => isMember(todo.owner, name));
   const waiting = mine.find(todo => todo.owner.includes('待接手'));
   const today = new Date().toLocaleDateString('sv-SE'); // 2026-12-23 這種格式
   const decided = mine.find(todo => todo.owner.includes('決定已寫'));
   const working = mine.find(todo => !todo.owner.includes('（') && todo.info.includes(`更新：${today}`));
   const task = working ?? waiting ?? decided ?? mine[0];
-  const lastLog = logs.find(log => log.who.startsWith(name));
+  const lastLog = logs.find(log => isMember(log.who, name));
 
   let state = lastLog ? `手上沒事，上次是 ${lastLog.time}` : '剛加入，還沒有紀錄';
   if (working) state = '正在做';
@@ -213,7 +218,7 @@ function showOffice(todoText, boardText, logText) {
   $('#sync').textContent = `${now} 讀取的最新資料`;
   $('#seat-boss .said').textContent = waiting.length ? `有 ${waiting.length} 件事等你決定` : '目前沒有事要你決定';
   seatMember('#seat-claude', 'Claude', doing, logs);
-  seatMember('#seat-anti', 'Antigravity', doing, logs);
+  seatMember('#seat-anti', '阿吉', doing, logs);
   seatMember('#seat-muse', 'Muse', doing, logs);
 
   $('#sign').replaceChildren();
@@ -257,8 +262,8 @@ for (const button of document.querySelectorAll('[data-member]')) {
   button.addEventListener('click', () => {
     const name = button.dataset.member;
     $('#member-name').textContent = name;
-    fillList('#member-doing', doing.filter(todo => todo.owner.startsWith(name)), drawDoing, '目前沒有');
-    fillList('#member-logs', logs.filter(log => log.who.startsWith(name)), drawLog, '還沒有紀錄');
+    fillList('#member-doing', doing.filter(todo => isMember(todo.owner, name)), drawDoing, '目前沒有');
+    fillList('#member-logs', logs.filter(log => isMember(log.who, name)), drawLog, '還沒有紀錄');
     $('#member').showModal();
     $('#member').scrollTop = 0;
   });
@@ -379,10 +384,10 @@ $('#decide').addEventListener('submit', async event => {
     form.hidden = true;
     form.reset();
     if (next === '再查') {
-      $('#decide-result').textContent = `收到。辦公室電腦開著的話，幾分鐘內 ${who} 會接著查。`;
+      $('#decide-result').textContent = `收到。辦公室電腦開著的話，幾分鐘內 ${shownName(who)} 會接著查。`;
     } else {
       callText = decidedText(todo);
-      $('#decide-result').textContent = `決定記下來了。真的要動手改，還要你把下面這句貼給 ${who}，它才會開始做。`;
+      $('#decide-result').textContent = `決定記下來了。真的要動手改，還要你把下面這句貼給 ${shownName(who)}，它才會開始做。`;
       $('#decide-copy').textContent = '複製叫人的話';
       $('#decide-copy').hidden = false;
     }
